@@ -10,7 +10,7 @@ jobs:
   build-linux:
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Download QT static
       env:
         QT_STATIC_PASSWORD: ${{ secrets.QT_STATIC_PASSWORD }}
@@ -64,7 +64,7 @@ jobs:
         tar -cvf ubuntu.tar bin
         ldd ./bin/bin/tootrain-qt
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: linux
         path: |
@@ -74,12 +74,12 @@ jobs:
   build-mac:
     runs-on: macos-14
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Install Qt
       # Installs the Qt SDK
-      uses: jurplel/install-qt-action@v3
+      uses: jurplel/install-qt-action@v4
       with:
-        version: '6.8.0'
+        version: '6.12.1'
         modules: 'qtnetworkauth qtwebsockets qthttpserver qtimageformats'
         tools: 'tools_ifw'
         add-tools-to-path: true
@@ -98,7 +98,7 @@ jobs:
         macdeployqt './bin/tootrain-qt.app' '-appstore-compliant' '-always-overwrite'
         tar -cvf bin.tar ./bin
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: osx
         path: ${{github.workspace}}/bin.tar
@@ -107,12 +107,12 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Install Qt
-      uses: jurplel/install-qt-action@v3
+      uses: jurplel/install-qt-action@v4
       with:
-        aqtversion: '==3.1.*'
-        version: '6.8.0'
+        aqtversion: '==3.3.*'
+        version: '6.12.1'
         host: 'windows'
         target: 'desktop'
         arch: 'win64_msvc2022_64'
@@ -141,9 +141,9 @@ jobs:
 
         mkdir "${{github.workspace}}\installer-win\net.b123400.tootrainqt\data\"
         cp -R .\bin\bin "${{github.workspace}}\installer-win\net.b123400.tootrainqt\data\"
-        ../Qt/Tools/QtInstallerFramework/4.7/bin/binarycreator.exe -c config/config.xml -p installer-win Installer.exe
+        binarycreator.exe -c config/config.xml -p installer-win Installer.exe
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: win
         path: |
