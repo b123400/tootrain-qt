@@ -80,7 +80,7 @@ jobs:
       # Installs the Qt SDK
       uses: jurplel/install-qt-action@v4
       with:
-        version: '6.12.1'
+        version: '6.11.3'
         modules: 'qtnetworkauth qtwebsockets qthttpserver qtimageformats'
         tools: 'tools_ifw'
         add-tools-to-path: true
@@ -113,7 +113,7 @@ jobs:
       uses: jurplel/install-qt-action@v4
       with:
         aqtversion: '==3.3.*'
-        version: '6.12.1'
+        version: '6.11.3'
         host: 'windows'
         target: 'desktop'
         arch: 'win64_msvc2022_64'
