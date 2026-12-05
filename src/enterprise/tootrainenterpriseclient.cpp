@@ -35,6 +35,7 @@ TootRainEnterpriseClient::TootRainEnterpriseClient(QObject *parent)
 }
 
 void TootRainEnterpriseClient::applicationDidFinishLaunching() {
+    TootRainServer::refreshSystemConstants();
     refreshSessionInBackground();
     refreshSlackInfoInBackground();
     scheduleConnectionUpdate();

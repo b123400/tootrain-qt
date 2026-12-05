@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QSysInfo>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVariantMap>
@@ -29,14 +30,28 @@ QUrl centrifugoWebSocketUrl();
 QUrl logInWithSlackUrl();
 
 // What the app calls itself. The server records it on the session row, so it
-// is sent with every request and with the Centrifugo handshake.
-inline QString userAgent() { return "TootRain-qt " + QCoreApplication::applicationVersion(); }
+// is sent with every request and with the Centrifugo handshake. e.g.
+// "TootRain-qt 1.2.1 (Windows 11 Version 24H2; x86_64)"; the prefix stays
+// "TootRain-qt <version>" so anything matching the old form still does.
+inline QString userAgent() {
+    return QString("TootRain-qt %1 (%2; %3)")
+        .arg(QCoreApplication::applicationVersion(), QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture());
+}
 
 // The app session token, empty when there is no session. The server hands it
 // back from the Slack log-in redirect; everything the app asks of the server
 // afterwards authenticates with it, Centrifugo's connect proxy included.
 QString sessionToken();
 void setSessionToken(const QString &token);
+
+// The settings every app reads, `/api/system_constants`, asked for at every
+// launch and saved, so a launch that cannot reach the server still has the
+// last answer.
+void refreshSystemConstants();
+
+// `slack.enabled`: whether adding a Slack account is offered. Missing counts as
+// false. Accounts already added stay either way.
+bool isSlackEnabled();
 
 }
 
@@ -86,6 +101,10 @@ public:
     // the server knows no name for is named by its id, so there is always
     // something to show.
     static QVariantMap channelNames(const QJsonArray &memberships);
+
+    // The system constants as raw JSON. Needs no session, so this is the one
+    // request that goes out without a token.
+    void systemConstants(std::function<void (QByteArray json, QString error)> callback);
 
     // Reads one of the server's own codes into words for the user. The same
     // codes name a refused request and a pair of a set the server would not

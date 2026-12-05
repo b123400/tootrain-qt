@@ -16,6 +16,7 @@
 #include "enterprise/slackchannelselectionwindow.h"
 #include "enterprise/tootrainchannelsubscriptions.h"
 #include "enterprise/tootrainenterpriseclient.h"
+#include "enterprise/tootrainserver.h"
 
 SettingWindow::SettingWindow(QWidget *parent)
     : QWidget(parent)
@@ -216,7 +217,8 @@ void SettingWindow::addAccountButtonClicked() {
     connect(&slackAction, &QAction::triggered, this, [this]() {
         loginToSlack();
     });
-    menu.addAction(&slackAction);
+    // Only when the server offers it. Workspaces already added stay either way.
+    if (TootRainServer::isSlackEnabled()) menu.addAction(&slackAction);
     menu.exec(ui->addAccountButton->cursor().pos());
 }
 

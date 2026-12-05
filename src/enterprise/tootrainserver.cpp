@@ -36,6 +36,24 @@ QUrl TootRainServer::logInWithSlackUrl() {
     return url;
 }
 
+// Saved as the raw JSON, which is what a JSON null survives in.
+static const char *systemConstantsKey = "tootRainSystemConstants";
+
+void TootRainServer::refreshSystemConstants() {
+    TootRainServerAPI::shared().systemConstants([](QByteArray json, QString error) {
+        if (!error.isEmpty()) {
+            qDebug() << "TootRain: could not fetch the system constants:" << error;
+            return;
+        }
+        SettingManager::shared().setValue(systemConstantsKey, json);
+    });
+}
+
+bool TootRainServer::isSlackEnabled() {
+    QJsonObject constants = QJsonDocument::fromJson(SettingManager::shared().value(systemConstantsKey).toByteArray()).object();
+    return constants.value("slack")["enabled"].toBool(false);
+}
+
 // Filed under the server it belongs to, so a staging session is never offered
 // to production.
 static QString sessionTokenKey() {
@@ -91,6 +109,29 @@ QVariantMap TootRainServerAPI::channelNames(const QJsonArray &memberships) {
         channels[channelId] = name.isEmpty() ? channelId : name;
     }
     return channels;
+}
+
+void TootRainServerAPI::systemConstants(std::function<void (QByteArray json, QString error)> callback) {
+    QUrl url = TootRainServer::serverUrl();
+    url.setPath("/api/system_constants");
+    QNetworkRequest request(url);
+    request.setRawHeader("Accept", "application/json");
+    request.setHeader(QNetworkRequest::UserAgentHeader, TootRainServer::userAgent());
+    QNetworkReply *reply = networkManager->get(request);
+    connect(reply, &QNetworkReply::finished, this, [=]() {
+        reply->deleteLater();
+        int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QByteArray data = reply->readAll();
+        if (status == 0) {
+            callback(QByteArray(), reply->errorString());
+        } else if (status < 200 || status >= 300) {
+            callback(QByteArray(), tr("The TootRain server answered with %1: %2").arg(status).arg(QString::fromUtf8(data)));
+        } else if (!QJsonDocument::fromJson(data).isObject()) {
+            callback(QByteArray(), tr("The server sent a response TootRain could not read."));
+        } else {
+            callback(data, QString());
+        }
+    });
 }
 
 QString TootRainServerAPI::errorNamed(const QString &code, const QString &detail) {
