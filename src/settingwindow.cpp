@@ -274,8 +274,8 @@ void SettingWindow::loginToSlack(const QString &teamId) {
     connect(slackAuthWindow, &TootRainEnterpriseAuthWindow::authenticated, this, [=](TootRainSlackAccount *account) {
         slackAccountAuthenticated(account, teamId.isEmpty());
     });
-    connect(slackAuthWindow, &TootRainEnterpriseAuthWindow::failed, this, [this](QString error) {
-        if (!error.isEmpty()) QMessageBox::warning(this, "TootRain", error);
+    connect(slackAuthWindow, &TootRainEnterpriseAuthWindow::failed, this, [this](QString error, QUrl helpUrl) {
+        if (!error.isEmpty()) TootRainEnterpriseAuthWindow::presentLogInError(this, error, helpUrl);
     });
     connect(slackAuthWindow, &QDialog::finished, this, [this]() {
         slackAuthWindow->deleteLater();

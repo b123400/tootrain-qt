@@ -59,7 +59,6 @@ set(PROJECT_SOURCES
         src/enterprise/tootrainchannelsubscriptions.h src/enterprise/tootrainchannelsubscriptions.cpp
         src/enterprise/centrifugoclient.h src/enterprise/centrifugoclient.cpp
         src/enterprise/tootrainenterpriseclient.h src/enterprise/tootrainenterpriseclient.cpp
-        src/enterprise/tootrainurlscheme.h src/enterprise/tootrainurlscheme.cpp
         src/enterprise/tootrainprotocol.h src/enterprise/tootrainprotocol.cpp
         src/enterprise/slackmessagetext.h src/enterprise/slackmessagetext.cpp
         src/enterprise/slackstatus.h src/enterprise/slackstatus.cpp
