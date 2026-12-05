@@ -17,6 +17,7 @@ jobs:
       env:
         QT_STATIC_PASSWORD: ${{ secrets.QT_STATIC_PASSWORD }}
       run: |
+        sudo apt-get update
         sudo apt-get install cmake \
           python3 \
           build-essential \
