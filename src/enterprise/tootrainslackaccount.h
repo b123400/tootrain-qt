@@ -72,7 +72,11 @@ public:
     // refreshed; one the server does not know has to be authorised again,
     // because that is what being logged out from the server's side looks like
     // from here.
-    static void reconcile(const QJsonObject &overview);
+    //
+    // Answers with the workspaces this overview has just cost, by name: the
+    // ones the server no longer has that were fine until now. Telling the user
+    // is `TootRainEnterpriseClient::syncAccountsWithOverviewAndTellUser`.
+    static QStringList reconcile(const QJsonObject &overview);
 
     // Every workspace has to be authorised again: the session they were all on
     // is gone.

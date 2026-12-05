@@ -20,22 +20,13 @@ void SlackAPIClient::identity(const QString &accessToken, ObjectCallback callbac
     });
 }
 
-void SlackAPIClient::users(const QString &accessToken, ListCallback callback) {
-    getPages(accessToken, "users.list", QUrlQuery(), "members", QString(), QJsonArray(), [=](QJsonArray members, QString error) {
-        QJsonArray users;
-        for (const QJsonValue &member : members) {
-            QString id = member["id"].toString();
-            if (id.isEmpty()) continue;
-            const QJsonValue profile = member["profile"];
-            QJsonObject user{{"id", id}, {"name", member["name"].toString(id)}};
-            QString realName = member["real_name"].toString(profile["real_name"].toString());
-            if (!realName.isEmpty()) user["realName"] = realName;
-            if (!profile["display_name"].toString().isEmpty()) user["displayName"] = profile["display_name"];
-            QString avatar = profile["image_192"].toString(profile["image_72"].toString());
-            if (!avatar.isEmpty()) user["avatarURL"] = avatar;
-            users.append(user);
-        }
-        callback(users, error);
+void SlackAPIClient::user(const QString &accessToken, const QString &id, ObjectCallback callback) {
+    QUrlQuery query;
+    query.addQueryItem("user", id);
+    get(accessToken, "users.info", query, [=](QJsonObject json, QString error) {
+        QJsonObject user = userFrom(json.value("user"));
+        if (error.isEmpty() && user.isEmpty()) error = tr("Slack sent a response TootRain could not read.");
+        callback(user, error);
     });
 }
 
@@ -52,18 +43,23 @@ void SlackAPIClient::conversations(const QString &accessToken, ListCallback call
     QUrlQuery query;
     query.addQueryItem("types", "public_channel,private_channel");
     query.addQueryItem("exclude_archived", "true");
-    getPages(accessToken, "conversations.list", query, "channels", QString(), QJsonArray(), [=](QJsonArray listed, QString error) {
+    getPages(accessToken, "users.conversations", query, "channels", QString(), QJsonArray(), [=](QJsonArray listed, QString error) {
         QJsonArray channels;
         for (const QJsonValue &channel : listed) {
-            if (!channel["id"].isString() || !channel["name"].isString()) continue;
-            channels.append(QJsonObject{
-                {"id", channel["id"]},
-                {"name", channel["name"]},
-                {"isPrivate", channel["is_private"].toBool(false)},
-                {"isMember", channel["is_member"].toBool(true)},
-            });
+            QJsonObject read = channelFrom(channel);
+            if (!read.isEmpty()) channels.append(read);
         }
         callback(channels, error);
+    });
+}
+
+void SlackAPIClient::channel(const QString &accessToken, const QString &id, ObjectCallback callback) {
+    QUrlQuery query;
+    query.addQueryItem("channel", id);
+    get(accessToken, "conversations.info", query, [=](QJsonObject json, QString error) {
+        QJsonObject channel = channelFrom(json.value("channel"));
+        if (error.isEmpty() && channel.isEmpty()) error = tr("Slack sent a response TootRain could not read.");
+        callback(channel, error);
     });
 }
 
@@ -89,6 +85,37 @@ void SlackAPIClient::userGroups(const QString &accessToken, ListCallback callbac
         }
         callback(groups, error);
     });
+}
+
+QString SlackAPIClient::preferredName(const QJsonObject &user) {
+    if (!user["displayName"].toString().isEmpty()) return user["displayName"].toString();
+    if (!user["realName"].toString().isEmpty()) return user["realName"].toString();
+    return user["name"].toString();
+}
+
+QJsonObject SlackAPIClient::userFrom(const QJsonValue &member) {
+    QString id = member["id"].toString();
+    if (id.isEmpty()) return QJsonObject();
+    const QJsonValue profile = member["profile"];
+    QJsonObject user{{"id", id}, {"name", member["name"].toString(id)}};
+    QString realName = member["real_name"].toString(profile["real_name"].toString());
+    if (!realName.isEmpty()) user["realName"] = realName;
+    if (!profile["display_name"].toString().isEmpty()) user["displayName"] = profile["display_name"];
+    QString avatar = profile["image_192"].toString(profile["image_72"].toString());
+    if (!avatar.isEmpty()) user["avatarURL"] = avatar;
+    return user;
+}
+
+// `users.conversations` lists only channels the token's owner is in and may
+// leave `is_member` out, so a missing one reads as in.
+QJsonObject SlackAPIClient::channelFrom(const QJsonValue &channel) {
+    if (!channel["id"].isString() || !channel["name"].isString()) return QJsonObject();
+    return QJsonObject{
+        {"id", channel["id"]},
+        {"name", channel["name"]},
+        {"isPrivate", channel["is_private"].toBool(false)},
+        {"isMember", channel["is_member"].toBool(true)},
+    };
 }
 
 QJsonArray SlackAPIClient::resolveEmojiAliases(const QJsonObject &raw) {

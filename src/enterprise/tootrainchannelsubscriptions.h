@@ -56,6 +56,16 @@ public:
     // with the set when it is switched on again.
     void apply(const QVariantMap &channels, TootRainSlackAccount *account, Callback callback);
 
+    // Writes down what one workspace is listening to, tells the panes that
+    // show it, and answers whether anything changed. Written to the account
+    // handed in, not to one read back from the settings.
+    bool saveChannelsFromServer(const QVariantMap &channels, TootRainSlackAccount *account);
+
+    // Takes one channel off what a workspace remembers. Nothing is sent: the
+    // server is the one that said the channel has gone, and it let the
+    // membership go before saying it.
+    bool removeSavedChannel(const QString &channelId, TootRainSlackAccount *account);
+
     // Whether this workspace is switched on, which is the same flag the
     // Connect button writes. The one place that asks, so both sides of what
     // "connected" means, the set stated to the server and the socket it
@@ -74,7 +84,7 @@ private:
 
     void state(const QString &changedTeamId, const QVariantMap &changedChannels, Callback callback);
     void stateWholeSet(const QString &changedTeamId, const QVariantMap &changedChannels, Callback callback);
-    void commit(const QJsonObject &update, const QStringList &teamIds);
+    void commit(const QJsonObject &update, const QMap<QString, QVariantMap> &asked);
 
     bool hasScheduledSync = false;
     // Whether the user asked for the statement that is being waited for. They

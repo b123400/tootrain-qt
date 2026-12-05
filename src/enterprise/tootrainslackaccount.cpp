@@ -6,6 +6,7 @@
 #include "../settingmanager.h"
 #include "slackinfocache.h"
 #include "tootrainenterpriseclient.h"
+#include "tootrainprotocol.h"
 #include "tootrainserver.h"
 
 TootRainSlackAccount::TootRainSlackAccount(const QString &teamId, const QString &teamName, const QString &teamDomain,
@@ -128,7 +129,8 @@ void TootRainSlackAccount::remove() {
     });
 }
 
-void TootRainSlackAccount::reconcile(const QJsonObject &overview) {
+QStringList TootRainSlackAccount::reconcile(const QJsonObject &overview) {
+    QStringList lost;
     QObject owner;
     const QJsonArray linkages = overview["slack"]["linkages"].toArray();
     for (TootRainSlackAccount *account : allAccounts(&owner)) {
@@ -148,20 +150,28 @@ void TootRainSlackAccount::reconcile(const QJsonObject &overview) {
             // An account that has no set of its own yet, or one linked on
             // another computer: what the server already holds for it is what
             // the user picked, and taking it now is what keeps the next
-            // statement of the whole set from giving it all up.
+            // statement of the whole set from giving it all up. A set of its
+            // own is kept even when the server holds less: it may be a
+            // statement that never reached the server, and the next
+            // statement's answer drops what it has let go.
             if (!account->channels) {
-                account->channels = TootRainServerAPI::channelNames(linkage["memberships"].toArray());
+                account->channels = TootRainProtocol::channelNames(linkage["memberships"].toArray());
             }
             QString name = linkage["workspace"]["name"].toString();
             if (!name.isEmpty()) account->teamName = name;
             QString displayName = linkage["display_name"].toString();
             if (!displayName.isEmpty()) account->slackUserName = displayName;
         } else {
+            // Linked as far as the settings knew, so this answer is where the
+            // user finds out: once, rather than every time the app asks and
+            // gets the same silence back.
+            if (!account->needsAuthentication) lost.append(account->teamName);
             account->needsAuthentication = true;
         }
         account->save();
     }
     notifyAccountsChanged();
+    return lost;
 }
 
 void TootRainSlackAccount::markAllNeedingAuthentication() {

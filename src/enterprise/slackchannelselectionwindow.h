@@ -11,14 +11,16 @@
 #include <QPushButton>
 #include <QSet>
 
+#include "tootrainprotocol.h"
 #include "tootrainslackaccount.h"
 
 // Picks which channels of one workspace the app listens to.
 //
-// The channels come from Slack (`conversations.list`), and only the ones the
-// user is in are offered: the TootRain server grants a channel on Slack's word
-// that they are a member of it, so a tick on anything else could only be
-// refused.
+// The channels come from Slack (`users.conversations`), which lists only the
+// ones the user is in, and only those are offered: the TootRain server grants
+// a channel on Slack's word that they are a member of it, so a tick on
+// anything else could only be refused. Opening this is the one time the app
+// lists a workspace's channels at all.
 //
 // Nothing is sent while the ticking is going on. Done states the whole set in
 // one request (the server holds one set per session, so that request carries
@@ -59,7 +61,8 @@ private:
     void setBusy(bool busy, const QString &status = QString());
     void itemChanged(QListWidgetItem *item);
     void donePressed();
-    void finishSaving(const QJsonObject &update);
+    void finishSaving(const QJsonObject &update, const QVariantMap &picks);
+    void showRejections(const QList<TootRainProtocol::RejectionGroup> &groups);
 
     // What is saved for the workspace, which belongs to this window.
     TootRainSlackAccount *account;

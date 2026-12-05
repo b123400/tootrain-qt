@@ -60,6 +60,9 @@ set(PROJECT_SOURCES
         src/enterprise/centrifugoclient.h src/enterprise/centrifugoclient.cpp
         src/enterprise/tootrainenterpriseclient.h src/enterprise/tootrainenterpriseclient.cpp
         src/enterprise/tootrainurlscheme.h src/enterprise/tootrainurlscheme.cpp
+        src/enterprise/tootrainprotocol.h src/enterprise/tootrainprotocol.cpp
+        src/enterprise/slackmessagetext.h src/enterprise/slackmessagetext.cpp
+        src/enterprise/slackstatus.h src/enterprise/slackstatus.cpp
         src/enterprise/tootrainenterpriseauthwindow.h src/enterprise/tootrainenterpriseauthwindow.cpp
         src/enterprise/slackchannelselectionwindow.h src/enterprise/slackchannelselectionwindow.cpp
 )
@@ -155,6 +158,9 @@ if(Qt${QT_VERSION_MAJOR}Test_FOUND)
         tests/enterprise_test.cpp
         src/enterprise/centrifugoclient.h src/enterprise/centrifugoclient.cpp
         src/enterprise/slackapiclient.h src/enterprise/slackapiclient.cpp
+        src/enterprise/slackinfocache.h src/enterprise/slackinfocache.cpp
+        src/enterprise/slackmessagetext.h src/enterprise/slackmessagetext.cpp
+        src/enterprise/tootrainprotocol.h src/enterprise/tootrainprotocol.cpp
     )
     target_link_libraries(enterprise_test PRIVATE Qt6::Network Qt6::WebSockets Qt6::Test)
     add_test(NAME enterprise_test COMMAND enterprise_test)

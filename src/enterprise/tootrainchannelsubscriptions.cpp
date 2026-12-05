@@ -6,6 +6,8 @@
 #include <QTimer>
 
 #include "../streammanager.h"
+#include "tootrainenterpriseclient.h"
+#include "tootrainprotocol.h"
 #include "tootrainserver.h"
 
 void TootRainChannelSubscriptions::scheduleSync(bool askedFor) {
@@ -16,6 +18,15 @@ void TootRainChannelSubscriptions::scheduleSync(bool askedFor) {
         hasScheduledSync = false;
         bool askedFor = scheduledSyncWasAskedFor;
         scheduledSyncWasAskedFor = false;
+        // Nothing linked any more, which is the shape of the user having just
+        // removed their last workspace: switching it off states the set, and
+        // removing it takes the account away before that statement comes
+        // round. There is no set left to state and no session to state it to
+        // (the server lets a session go with its last linkage), so the only
+        // thing a request here could produce is an alert about the removal the
+        // user just asked for.
+        QObject owner;
+        if (TootRainSlackAccount::allAccounts(&owner).isEmpty()) return;
         state(QString(), QVariantMap(), [=](QJsonObject, QString error) {
             if (error.isEmpty()) return;
             qDebug() << "TootRain: could not tell the server what to listen to:" << error;
@@ -94,7 +105,7 @@ void TootRainChannelSubscriptions::state(const QString &changedTeamId, const QVa
         // The answer also says which accounts the server no longer holds, so
         // an account left out of the set afterwards is one there is nothing
         // to be said about.
-        TootRainSlackAccount::reconcile(overview);
+        TootRainEnterpriseClient::shared().syncAccountsWithOverviewAndTellUser(overview);
         stateWholeSet(changedTeamId, changedChannels, ended);
     });
 }
@@ -102,39 +113,55 @@ void TootRainChannelSubscriptions::state(const QString &changedTeamId, const QVa
 void TootRainChannelSubscriptions::stateWholeSet(const QString &changedTeamId, const QVariantMap &changedChannels, Callback callback) {
     QObject owner;
     QJsonArray pairs;
-    QStringList named;
+    // Each workspace's channels as stated, by team id, which is what stands
+    // wherever the server could not reach Centrifugo or Slack.
+    QMap<QString, QVariantMap> asked;
     for (TootRainSlackAccount *account : listeningAccounts(&owner)) {
         if (!account->linkageId) {
             qDebug() << "TootRain: the server has no linkage for" << account->teamId << "leaving its channels out";
             continue;
         }
-        named.append(account->teamId);
         QVariantMap channels = account->teamId == changedTeamId ? changedChannels : account->channels.value_or(QVariantMap());
+        asked.insert(account->teamId, channels);
         for (const QString &channelId : channels.keys()) {
             pairs.append(QJsonObject{{"linkage_id", account->linkageId}, {"channel_id", channelId}});
         }
     }
     // Stating the set without the workspace the picks belong to would take its
     // channels away rather than add them, so that is not sent at all.
-    if (!changedTeamId.isEmpty() && !named.contains(changedTeamId)) {
+    if (!changedTeamId.isEmpty() && !asked.contains(changedTeamId)) {
         callback(QJsonObject(), TootRainServerAPI::errorNamed("not_linked"));
         return;
     }
     TootRainServerAPI::shared().replaceChannelMemberships(pairs, [=](QJsonObject update, QString error) {
-        if (error.isEmpty()) commit(update, named);
+        if (error.isEmpty()) commit(update, asked);
         callback(update, error);
     });
 }
 
 // Takes the server's answer as what each workspace of the statement holds. It
 // is the part to settle on: a channel the bot was never invited to is not in
-// it, however firmly the app asked for it.
-void TootRainChannelSubscriptions::commit(const QJsonObject &update, const QStringList &teamIds) {
+// it, however firmly the app asked for it. A pair the server could not reach
+// Centrifugo or Slack for is the exception, and stays as it was asked for.
+void TootRainChannelSubscriptions::commit(const QJsonObject &update, const QMap<QString, QVariantMap> &asked) {
     QObject owner;
     for (TootRainSlackAccount *account : TootRainSlackAccount::allAccounts(&owner)) {
-        if (!teamIds.contains(account->teamId) || !account->linkageId) continue;
-        account->channels = TootRainServerAPI::channelNames(
-            TootRainServerAPI::ofLinkage(update["memberships"].toArray(), account->linkageId));
-        account->save();
+        if (!asked.contains(account->teamId) || !account->linkageId) continue;
+        saveChannelsFromServer(TootRainProtocol::channelsToKeep(update, account->linkageId, asked[account->teamId]), account);
     }
+}
+
+bool TootRainChannelSubscriptions::saveChannelsFromServer(const QVariantMap &channels, TootRainSlackAccount *account) {
+    if (account->channels == channels) return false;
+    account->channels = channels;
+    account->save();
+    emit didChange();
+    return true;
+}
+
+bool TootRainChannelSubscriptions::removeSavedChannel(const QString &channelId, TootRainSlackAccount *account) {
+    if (!account->channels || !account->channels->contains(channelId)) return false;
+    QVariantMap channels = *account->channels;
+    channels.remove(channelId);
+    return saveChannelsFromServer(channels, account);
 }

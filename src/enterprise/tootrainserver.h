@@ -93,14 +93,10 @@ public:
     // `rejected`, and `memberships` is what the session holds afterwards.
     void replaceChannelMemberships(const QJsonArray &pairs, Callback callback);
 
-    // The entries of `memberships` or `rejected` that belong to one Slack
-    // account of the session.
-    static QJsonArray ofLinkage(const QJsonArray &entries, int linkageId);
-
-    // Slack's channel ids, and what Slack last called each of them. A channel
-    // the server knows no name for is named by its id, so there is always
-    // something to show.
-    static QVariantMap channelNames(const QJsonArray &memberships);
+    // The error a callback gets when the server answered that it has no such
+    // session: the one failure that says the session is gone. Anything else,
+    // no network or a server not answering, leaves it to be asked about again.
+    static QString sessionGoneError();
 
     // The system constants as raw JSON. Needs no session, so this is the one
     // request that goes out without a token.

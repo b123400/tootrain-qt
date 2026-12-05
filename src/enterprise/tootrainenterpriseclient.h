@@ -2,10 +2,12 @@
 #define TOOTRAINENTERPRISECLIENT_H
 
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 
 #include "../account.h"
 #include "centrifugoclient.h"
+#include "tootrainprotocol.h"
 
 // The app's one connection to the TootRain server.
 //
@@ -60,6 +62,12 @@ public:
     // token, and a workspace to listen to.
     void updateConnection();
 
+    // Takes the server's word for what the session holds, and tells the user
+    // which workspaces it has just cost. Every caller comes through here rather
+    // than through the accounts' own sync, so that learning a workspace is gone
+    // and saying so are never separated.
+    void syncAccountsWithOverviewAndTellUser(const QJsonObject &overview);
+
 signals:
     // What is saved for the Slack workspaces has changed in a way the settings
     // window shows: one the server no longer has, or has again.
@@ -73,6 +81,14 @@ private:
     void scheduleConnectionUpdate();
     void disconnectFromServer();
     void onDisconnected(int code, const QString &reason);
+    void didReceive(const QString &channel, const QJsonObject &payload);
+    void showMessage(const TootRainProtocol::SlackMessage &message);
+    void handleMembershipRemoval(const QString &teamId, const QString &channelId);
+    void handleLinkageRemoval(int linkageId);
+    void handleSessionRemoval();
+    void showSessionIsGoneAlert();
+    void showLostAccountsAlert(const QStringList &teamNames);
+    void showScheduledLostChannelsAlerts();
 
     CentrifugoClient centrifuge;
     // Whether the connection is open, or being kept open, and the token it
@@ -87,6 +103,15 @@ private:
     // A session the server closed the connection on for good, kept so nothing
     // reopens a socket that would only be refused again.
     QString refusedToken;
+    // Whether the user has been told that this session is gone. The server can
+    // say so twice over (the connection refused and the next request answered
+    // 401) and that is one piece of news. Cleared when there is a session to
+    // open a connection with again.
+    bool hasSaidTheSessionIsGone = false;
+    // Channels this session has lost and not told the user about yet, by
+    // workspace, and whether an alert about them is already on its way.
+    QMap<QString, QStringList> lostChannelNames;
+    bool hasScheduledLossAlert = false;
 };
 
 #endif // TOOTRAINENTERPRISECLIENT_H

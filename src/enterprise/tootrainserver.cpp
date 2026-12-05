@@ -93,24 +93,6 @@ void TootRainServerAPI::replaceChannelMemberships(const QJsonArray &pairs, Callb
     send("PUT", "/api/slack/channel_memberships", QUrlQuery(), body, "memberships", callback);
 }
 
-QJsonArray TootRainServerAPI::ofLinkage(const QJsonArray &entries, int linkageId) {
-    QJsonArray result;
-    for (const QJsonValue &entry : entries) {
-        if (entry["linkage_id"].toInt() == linkageId) result.append(entry);
-    }
-    return result;
-}
-
-QVariantMap TootRainServerAPI::channelNames(const QJsonArray &memberships) {
-    QVariantMap channels;
-    for (const QJsonValue &membership : memberships) {
-        QString channelId = membership["channel_id"].toString();
-        QString name = membership["name"].toString();
-        channels[channelId] = name.isEmpty() ? channelId : name;
-    }
-    return channels;
-}
-
 void TootRainServerAPI::systemConstants(std::function<void (QByteArray json, QString error)> callback) {
     QUrl url = TootRainServer::serverUrl();
     url.setPath("/api/system_constants");
@@ -132,6 +114,10 @@ void TootRainServerAPI::systemConstants(std::function<void (QByteArray json, QSt
             callback(data, QString());
         }
     });
+}
+
+QString TootRainServerAPI::sessionGoneError() {
+    return tr("This TootRain session is no longer valid, please log in again.");
 }
 
 QString TootRainServerAPI::errorNamed(const QString &code, const QString &detail) {
@@ -194,14 +180,14 @@ void TootRainServerAPI::send(const QByteArray &method, const QString &path, cons
             return;
         }
         // One of the server's refusals is `{"error": "<code>"}`, with a
-        // `detail` when the code alone does not say enough.
+        // `detail` when the code alone does not say enough. A dead session is
+        // answered with a sentence rather than a code, so the status is what
+        // names that one.
         const QJsonObject refusal = document.object();
-        if (!refusal["error"].isString()) {
+        if (status == 401) {
+            callback(QJsonObject(), sessionGoneError());
+        } else if (!refusal["error"].isString()) {
             callback(QJsonObject(), tr("The TootRain server answered with %1: %2").arg(status).arg(QString::fromUtf8(data)));
-        } else if (status == 401) {
-            // A dead session is answered with a sentence rather than a code,
-            // so the status is what names that one.
-            callback(QJsonObject(), tr("This TootRain session is no longer valid, please log in again."));
         } else {
             callback(QJsonObject(), errorNamed(refusal["error"].toString(), refusal["detail"].toString()));
         }

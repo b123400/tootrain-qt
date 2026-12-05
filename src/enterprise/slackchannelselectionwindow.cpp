@@ -1,6 +1,8 @@
 #include "slackchannelselectionwindow.h"
 
 #include <QCollator>
+#include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QMessageBox>
@@ -11,6 +13,7 @@
 #include "slackapiclient.h"
 #include "slackinfocache.h"
 #include "tootrainchannelsubscriptions.h"
+#include "tootrainprotocol.h"
 #include "tootrainserver.h"
 
 SlackChannelSelectionWindow::SlackChannelSelectionWindow(TootRainSlackAccount *account, QWidget *parent)
@@ -88,16 +91,20 @@ void SlackChannelSelectionWindow::reload() {
             presentLoadingFailure(error);
             return;
         }
-        // Slack has just said what this workspace's channels are, so the next
+        // Slack has just said which channels this account is in, so the next
         // picker, and the next message with a channel in it, can open on that
         // rather than on what the last launch saw.
-        SlackInfoCache::shared().updateChannels(channels, teamId);
+        SlackInfoCache::shared().updateJoinedChannels(channels, teamId);
 
         // What the ticks start as. For a workspace that is switched on it is
         // what the server actually holds, which can be less than the app has
         // written down: a channel the user has left is dropped at the
         // server's end. For one that is switched off the server holds nothing
         // of it at all, so what the app remembers is the only answer there is.
+        //
+        // Only the ticks: what the app wrote down may be a statement that
+        // never reached the server, and the next statement's answer drops what
+        // it has let go.
         if (!isListening) {
             present(channels, remembered, true);
             return;
@@ -108,7 +115,16 @@ void SlackChannelSelectionWindow::reload() {
                 presentLoadingFailure(error);
                 return;
             }
-            present(channels, TootRainServerAPI::channelNames(answer.value("memberships").toArray()), true);
+            // A workspace can be linked twice on one session, by two Slack
+            // users, and this listing is by workspace: the other linkage's
+            // channels are not this picker's to show. The linkage id is read
+            // back from where the account is saved, since this picker was made
+            // before the last statement of the set.
+            QJsonArray memberships = answer.value("memberships").toArray();
+            QObject owner;
+            TootRainSlackAccount *saved = TootRainSlackAccount::accountWithTeamId(teamId, &owner);
+            if (saved && saved->linkageId) memberships = TootRainProtocol::ofLinkage(memberships, saved->linkageId);
+            present(channels, TootRainProtocol::channelNames(memberships), true);
         });
     });
 }
@@ -237,7 +253,7 @@ void SlackChannelSelectionWindow::donePressed() {
     TootRainChannelSubscriptions::shared().apply(picks, account, [=](QJsonObject update, QString error) {
         if (!self) return;
         if (error.isEmpty()) {
-            finishSaving(update);
+            finishSaving(update, picks);
             return;
         }
         // The whole set failed rather than one channel of it, so nothing has
@@ -247,7 +263,7 @@ void SlackChannelSelectionWindow::donePressed() {
     });
 }
 
-void SlackChannelSelectionWindow::finishSaving(const QJsonObject &update) {
+void SlackChannelSelectionWindow::finishSaving(const QJsonObject &update, const QVariantMap &picks) {
     // The linkage id as it is saved now: the statement may have been what
     // learned it.
     QObject owner;
@@ -259,31 +275,71 @@ void SlackChannelSelectionWindow::finishSaving(const QJsonObject &update) {
         accept();
         return;
     }
-    // What the server holds afterwards is what the ticks are: it may be less
-    // than was asked for.
-    const QStringList held = TootRainServerAPI::channelNames(
-        TootRainServerAPI::ofLinkage(update["memberships"].toArray(), linkageId)).keys();
-    selectedChannelIds = QSet<QString>(held.begin(), held.end());
+    // What the workspace keeps afterwards is what the ticks are, read from the
+    // answer as the set is saved: what the server holds, which may be less
+    // than was asked for, but whatever it could not reach Centrifugo or Slack
+    // for stays as it was picked.
+    const QStringList kept = TootRainProtocol::channelsToKeep(update, linkageId, picks).keys();
+    selectedChannelIds = QSet<QString>(kept.begin(), kept.end());
     openedWithChannelIds = selectedChannelIds;
-    const QJsonArray rejected = TootRainServerAPI::ofLinkage(update["rejected"].toArray(), linkageId);
+    const QJsonArray rejected = TootRainProtocol::ofLinkage(update["rejected"].toArray(), linkageId);
     if (rejected.isEmpty()) {
         accept();
         return;
     }
     // A channel the server would not grant does not take the rest of the set
     // with it: the others are being listened to, and the ticks have already
-    // gone back to what the server actually holds. So the picker stays where
-    // it is and says which ones did not happen.
+    // gone back to what the workspace keeps. So the picker stays where it is
+    // and says which ones did not happen.
     setBusy(false);
-    QStringList reasons;
-    for (const QJsonValue &rejection : rejected) {
-        QString title = rejection["channel_id"].toString();
-        for (const Row &row : allRows) {
-            if (row.channelId == title) title = row.title();
+    showRejections(TootRainProtocol::groupedRejections(rejected));
+}
+
+// What the server would not grant, a reason at a time: the reason, the
+// channels it was given for, and a way to the help page about it when the
+// server sent one.
+void SlackChannelSelectionWindow::showRejections(const QList<TootRainProtocol::RejectionGroup> &groups) {
+    auto dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle("TootRain");
+    auto layout = new QVBoxLayout(dialog);
+    auto title = new QLabel(tr("Some channels could not be added."), dialog);
+    QFont bold = title->font();
+    bold.setBold(true);
+    title->setFont(bold);
+    layout->addWidget(title);
+    for (const TootRainProtocol::RejectionGroup &group : groups) {
+        // Wrapped at the dialog's width, so a long list of channels makes it
+        // taller rather than wider.
+        auto reason = new QLabel(TootRainServerAPI::errorNamed(group.code, group.detail), dialog);
+        reason->setWordWrap(true);
+        QStringList titles;
+        for (const QString &channelId : group.channelIds) {
+            QString name = channelId;
+            for (const Row &row : allRows) {
+                if (row.channelId == channelId) name = row.title();
+            }
+            titles.append(name);
         }
-        reasons.append(tr("%1: %2").arg(title, TootRainServerAPI::errorNamed(rejection["error"].toString(), rejection["detail"].toString())));
+        auto channels = new QLabel(QLocale().createSeparatedList(titles), dialog);
+        channels->setWordWrap(true);
+        channels->setEnabled(false);
+        layout->addSpacing(8);
+        layout->addWidget(reason);
+        layout->addWidget(channels);
+        if (!group.helpUrl.isEmpty()) {
+            auto help = new QPushButton(tr("Open Help"), dialog);
+            help->setAutoDefault(false);
+            QUrl url = group.helpUrl;
+            connect(help, &QPushButton::clicked, dialog, [url]() { QDesktopServices::openUrl(url); });
+            layout->addWidget(help, 0, Qt::AlignLeft);
+        }
     }
-    QMessageBox::warning(this, "TootRain", tr("Some channels could not be added.") + "\n\n" + reasons.join("\n"));
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dialog);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    layout->addWidget(buttons);
+    dialog->setFixedWidth(420);
+    dialog->open();
 }
 
 // Closing is Cancel, and like Cancel it waits for a request in flight.
